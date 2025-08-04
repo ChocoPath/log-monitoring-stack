@@ -9,6 +9,7 @@ This stack provides:
 - **Grafana**: Visualization and dashboarding platform
 - **Loki**: Log aggregation system
 - **Prometheus**: Metrics collection and monitoring
+- **Node Exporter**: Host system metrics (CPU, memory, disk, network)
 - **Fluent Bit**: Log collection and forwarding agent
 
 ## 📋 Prerequisites
@@ -38,9 +39,10 @@ This stack provides:
 
 | Service | URL | Credentials | Purpose |
 |---------|-----|-------------|---------|
-| **Grafana** | http://localhost:3000 | admin/admin | Dashboards and visualization |
-| **Prometheus** | http://localhost:9090 | None | Metrics and monitoring |
-| **Loki API** | http://localhost:3100 | None | Log aggregation (API only) |
+| **Grafana** | <http://localhost:3000> | admin/admin | Dashboards and visualization |
+| **Prometheus** | <http://localhost:9090> | None | Metrics and monitoring |
+| **Node Exporter** | <http://localhost:9100> | None | Host system metrics |
+| **Loki API** | <http://localhost:3100> | None | Log aggregation (API only) |
 
 ## 📊 Services Overview
 
@@ -53,12 +55,24 @@ This stack provides:
   - Set up alerts and notifications
 
 ### Prometheus (Port 9090)
+
 - **Access**: Direct web interface, no authentication required
 - **Purpose**: Metrics collection and time-series database
 - **Features**:
   - Query metrics using PromQL
   - View targets and service discovery
   - Browse available metrics
+
+### Node Exporter (Port 9100)
+
+- **Access**: Direct metrics endpoint, no authentication required
+- **Purpose**: Host system metrics collection
+- **Metrics provided**:
+  - CPU usage and load averages
+  - Memory utilization
+  - Disk space and I/O statistics
+  - Network interface statistics
+  - System uptime and hardware info
 
 ### Loki (Port 3100)
 - **Access**: API endpoints only (no web UI)
@@ -108,10 +122,28 @@ This stack provides:
 1. In Grafana, go to "Explore"
 2. Select "Prometheus" as the data source
 3. Use PromQL queries like:
-   ```
+
+   ```promql
    up
+   node_cpu_seconds_total
+   node_memory_MemTotal_bytes
    prometheus_tsdb_head_samples_appended_total
    ```
+
+### Monitoring System Resources
+
+With Node Exporter, you can query system metrics:
+
+```promql
+# CPU usage percentage
+100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+
+# Memory usage percentage
+(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+
+# Disk usage percentage
+100 - ((node_filesystem_avail_bytes * 100) / node_filesystem_size_bytes)
+```
 
 ### Sending Custom Logs to Loki
 
@@ -121,7 +153,63 @@ curl -H "Content-Type: application/json" -XPOST "http://localhost:3100/loki/api/
 --data-raw '{"streams": [{"stream": {"job": "test", "hostname": "localhost"}, "values": [["'$(date +%s%N)'", "Your log message here"]]}]}'
 ```
 
-## 🔧 Management Commands
+## � Exporters and Metrics
+
+### Available Exporters
+
+This stack includes several exporters to provide comprehensive monitoring:
+
+- **Node Exporter**: Collects host-level metrics (CPU, memory, disk, network)
+- **Prometheus**: Self-monitoring metrics
+- **Loki**: Log aggregation system metrics
+- **Grafana**: Dashboard platform metrics
+
+### Key Metrics Available
+
+**System Metrics (Node Exporter):**
+- `node_cpu_seconds_total` - CPU usage by core and mode
+- `node_memory_MemTotal_bytes` - Total system memory
+- `node_memory_MemAvailable_bytes` - Available memory
+- `node_filesystem_size_bytes` - Filesystem sizes
+- `node_network_receive_bytes_total` - Network RX bytes
+- `node_load1`, `node_load5`, `node_load15` - System load averages
+
+**Application Metrics:**
+- `up` - Service availability (1=up, 0=down)
+- `prometheus_tsdb_head_samples_appended_total` - Prometheus ingestion rate
+- `loki_distributor_ingester_clients` - Loki distributor clients
+- `grafana_http_request_duration_seconds` - Grafana request latencies
+
+### Useful PromQL Queries
+
+**System Monitoring:**
+```promql
+# CPU usage percentage
+100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+
+# Memory usage percentage  
+(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+
+# Disk usage percentage
+100 - ((node_filesystem_avail_bytes * 100) / node_filesystem_size_bytes)
+
+# Network throughput (bytes/sec)
+rate(node_network_receive_bytes_total[5m])
+```
+
+**Service Monitoring:**
+```promql
+# Service uptime
+up
+
+# Prometheus ingestion rate
+rate(prometheus_tsdb_head_samples_appended_total[5m])
+
+# Loki log ingestion rate
+rate(loki_distributor_lines_received_total[5m])
+```
+
+## �🔧 Management Commands
 
 ### Start the stack
 ```bash
@@ -190,8 +278,21 @@ curl http://localhost:3100/metrics
 ```
 
 **Check Prometheus health:**
+
 ```bash
 curl http://localhost:9090/-/healthy
+```
+
+**Check Node Exporter metrics:**
+
+```bash
+curl http://localhost:9100/metrics | head -20
+```
+
+**Test Prometheus targets:**
+
+```bash
+curl -s http://localhost:9090/api/v1/targets | jq '.data.activeTargets[] | {job: .labels.job, health: .health}'
 ```
 
 **Test log ingestion:**
@@ -218,11 +319,32 @@ curl -s "http://localhost:3100/loki/api/v1/labels"
 ## 📈 Scaling and Production
 
 For production deployments, consider:
+
 - Using external volumes for data persistence
 - Setting up proper monitoring and alerting
 - Implementing backup strategies
 - Using secrets management
 - Load balancing and high availability
+
+## 📊 Recommended Dashboards
+
+To get started quickly with visualization, consider importing these popular Grafana dashboards:
+
+**Node Exporter Dashboard:**
+- **Dashboard ID**: 1860 (Node Exporter Full)
+- **Dashboard ID**: 11074 (Node Exporter for Prometheus Dashboard)
+
+**Prometheus Dashboard:**
+- **Dashboard ID**: 3662 (Prometheus 2.0 Overview)
+
+**Loki Dashboard:**
+- **Dashboard ID**: 13639 (Loki Dashboard)
+
+**Import Instructions:**
+1. Go to Grafana → Dashboards → Import
+2. Enter the Dashboard ID or upload JSON
+3. Select Prometheus as the data source
+4. Configure and save
 
 ## 🤝 Contributing
 
